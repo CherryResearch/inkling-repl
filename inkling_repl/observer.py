@@ -142,7 +142,8 @@ class Observer:
                 return
             if self.state != "on":
                 self.write(
-                    "\n[Live watch ready: new requests only; own turns hidden.]\n"
+                    "\n[Live watch ready: new requests only; own turns hidden.]\n",
+                    style="muted",
                 )
             self.state = "on"
             return
@@ -186,12 +187,20 @@ class Observer:
             self.active[request_id] = True
             self.stream_key = None
             label = source.get("label") or "unlabelled client"
+            if label == "Float":
+                label = "float"
             peer = source.get("peer_ip") or "unknown"
             text = event.get("input") or "(no text input reported)"
             suffix = " [truncated by server]" if event.get("input_truncated") else ""
+            self.write("\n[Live ", style="muted")
+            self.write(f"#{short_id}", style="id")
+            self.write("] ", style="muted")
+            self.write(label, style="source")
             self.write(
-                f"\n[Live #{short_id}] {label} @ {peer} | {event.get('model') or 'model unknown'}\ninput> {text}{suffix}\n"
+                f" @ {peer} | {event.get('model') or 'model unknown'}\n", style="muted"
             )
+            self.write("input> ", style="input")
+            self.write(f"{text}{suffix}\n")
         elif request_id in self.active and kind in (
             "request.reasoning",
             "request.output",
@@ -202,11 +211,16 @@ class Observer:
             key = request_id, kind
             if self.stream_key != key:
                 label = "reasoning" if kind == "request.reasoning" else "output"
-                self.write(f"\n{label}> [#{short_id}] ")
+                style = "reasoning" if kind == "request.reasoning" else "answer"
+                separator = "\n\n" if self.stream_key is not None else "\n"
+                self.write(f"{separator}{label}> ", style=style)
+                self.write(f"[#{short_id}] ", style="id")
                 self.stream_key = key
-            self.write(text)
+            self.write(
+                text, style="reasoning" if kind == "request.reasoning" else "answer"
+            )
             if event.get("truncated"):
-                self.write(" [chunk truncated by server]")
+                self.write(" [chunk truncated by server]", style="muted")
         elif kind == "request.end" and request_id in self.active:
             del self.active[request_id]
             self.stream_key = None
@@ -217,4 +231,6 @@ class Observer:
                 "length": "output limit reached",
             }.get(finish, finish)
             detail = f"; {finish_label}" if finish and finish != "stop" else ""
-            self.write(f"\n[Live #{short_id} {status}{detail}]\n")
+            self.write("\n[Live ", style="muted")
+            self.write(f"#{short_id}", style="id")
+            self.write(f" {status}{detail}]\n", style="muted")

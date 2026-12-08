@@ -354,10 +354,13 @@ class Repl:
                     finish = event["finish"]
                 for key, label in (("reasoning", "thinking> "), ("text", "inkling> ")):
                     if key in event:
+                        style = "reasoning" if key == "reasoning" else "answer"
                         if mode != key:
-                            self.terminal.write(("\n" if mode else "") + label)
+                            self.terminal.write(
+                                ("\n\n" if mode else "") + label, style=style
+                            )
                             mode = key
-                        self.terminal.write(event[key])
+                        self.terminal.write(event[key], style=style)
                         if key == "text":
                             answer.append(event[key])
         except KeyboardInterrupt:

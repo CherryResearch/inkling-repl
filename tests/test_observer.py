@@ -14,7 +14,9 @@ class ObserverTests(unittest.TestCase):
     def setUp(self):
         self.output = io.StringIO()
         self.client = Client("http://127.0.0.1:18000")
-        self.observer = Observer(self.client, self.output.write)
+        self.observer = Observer(
+            self.client, lambda text, style=None: self.output.write(text)
+        )
 
     def start(self, request_id="other", **source):
         self.observer.accept(
@@ -77,7 +79,7 @@ class ObserverTests(unittest.TestCase):
         self.assertEqual(output.count("Live watch ready"), 1)
         self.assertEqual(output.count("New benign prompt"), 1)
         self.assertEqual(output.count("completed]"), 1)
-        self.assertIn("Float @ 127.0.0.1", output)
+        self.assertIn("float @ 127.0.0.1", output)
         self.assertIn("Published thought.", output)
         self.assertIn("Hello there.", output)
 

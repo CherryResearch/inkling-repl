@@ -46,6 +46,14 @@ VT output. Narrow terminals, redirected input/output, `TERM=dumb`, and
 Bright header colors distinguish status, settings, VRAM, and System RAM. Set
 `NO_COLOR` to disable color while keeping the fixed layout. Plain or redirected
 output contains no terminal escape sequences.
+Reasoning uses pale blue on dark backgrounds, IDs pale green, input labels a warm
+accent, and answers a brighter weight; completion lines stay quieter. Set
+`INKLING_THEME=dark` or `INKLING_THEME=light` to choose the background palette.
+Otherwise, known black/white `COLORFGBG` backgrounds are detected; unknown themes
+inherit the terminal foreground. Windows Terminal/truecolor and 256-color
+terminals get their corresponding palettes, with native text emphasis as the
+fallback. Labels remain visible without color. Streamed text is sanitized before
+client-owned styles are applied, and each fragment resets its style.
 Scrollback behavior inside a VT scrolling region depends on the terminal host;
 `--plain` provides normal full scrollback. The terminal's scroll region and mode
 are restored on normal exit and handled interruptions.
@@ -62,7 +70,8 @@ not enable observation. The normal chat client still works without it.
 The live feed has no history replay. It shows only newly attached requests' latest
 user text, published reasoning chunks when emitted by the model, answer chunks,
 and completion/cancellation/error. Source labels such as Float are caller-reported,
-as explained by `/help`; the peer address comes from the server's socket. Own requests
+as explained by `/help`; the peer address comes from the server's socket. The
+canonical Float sender displays as `float`; transport identities are unchanged. Own requests
 are filtered with a per-client identifier. Nothing observed is added to the local
 chat conversation or saved to disk. Disconnects, slow-observer gaps, and reconnects
 are reported once per transition; missed activity is not replayed.

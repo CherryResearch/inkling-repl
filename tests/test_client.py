@@ -423,6 +423,7 @@ class TerminalTests(unittest.TestCase):
         output = io.StringIO()
         terminal = Terminal(plain=True, output=output, input_stream=io.StringIO())
         terminal.enabled = terminal.color = True
+        terminal.theme = "dark"
         with patch("shutil.get_terminal_size", return_value=(100, 30)):
             terminal.header(["Inkling REPL", "Endpoint", "Client: error"])
         self.assertIn("\x1b[1;96mInkling REPL\x1b[0m", output.getvalue())

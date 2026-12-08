@@ -25,6 +25,46 @@ def safe_text(text: object) -> str:
 
 class Terminal:
     HEADER_ROWS = 8
+    PALETTES = {
+        "dark": {
+            "reasoning": (155, 201, 255),
+            "id": (184, 230, 184),
+            "input": (240, 212, 154),
+            "answer": (243, 246, 251),
+            "source": (212, 222, 234),
+            "muted": (138, 154, 174),
+            "error": (255, 160, 160),
+        },
+        "light": {
+            "reasoning": (36, 90, 140),
+            "id": (32, 100, 58),
+            "input": (117, 80, 0),
+            "answer": (24, 35, 49),
+            "source": (47, 62, 82),
+            "muted": (83, 98, 117),
+            "error": (157, 32, 32),
+        },
+    }
+    INDEXED = {
+        "dark": {
+            "reasoning": 153,
+            "id": 151,
+            "input": 223,
+            "answer": 255,
+            "source": 252,
+            "muted": 245,
+            "error": 217,
+        },
+        "light": {
+            "reasoning": 25,
+            "id": 22,
+            "input": 94,
+            "answer": 234,
+            "source": 238,
+            "muted": 241,
+            "error": 124,
+        },
+    }
 
     def __init__(self, plain: bool = False, output=None, input_stream=None):
         self.output = output or sys.stdout
@@ -67,10 +107,46 @@ class Terminal:
             else:
                 self.enabled = False
         self.color = self.enabled and "NO_COLOR" not in os.environ
+        self.theme = os.environ.get("INKLING_THEME", "").lower()
+        if self.theme not in self.PALETTES:
+            background = os.environ.get("COLORFGBG", "").split(";")[-1]
+            self.theme = {"0": "dark", "15": "light"}.get(background, "native")
+        term = os.environ.get("TERM", "")
+        truecolor = (
+            bool(os.environ.get("WT_SESSION"))
+            or os.environ.get("COLORTERM", "").lower() in ("truecolor", "24bit")
+            or "direct" in term
+        )
+        self.color_depth = 24 if truecolor else 256 if "256color" in term else 16
+
+    def styled(self, text: str, style: str | None = None) -> str:
+        """Sanitize model text first; only fixed client-owned styles become ANSI."""
+        clean = re.sub("[\u202a-\u202e\u2066-\u2069]", "", safe_text(text))
+        if not self.color or style not in self.PALETTES["dark"]:
+            return clean
+        weight = "1;" if style in ("input", "answer", "source") else ""
+        if self.theme in self.PALETTES and self.color_depth == 24:
+            red, green, blue = self.PALETTES[self.theme][style]
+            code = f"{weight}38;2;{red};{green};{blue}"
+        elif self.theme in self.PALETTES and self.color_depth == 256:
+            code = f"{weight}38;5;{self.INDEXED[self.theme][style]}"
+        else:
+            # Unknown backgrounds keep the terminal's readable native foreground.
+            code = {"input": "1", "answer": "1", "source": "1", "id": "4"}.get(style)
+            if not code:
+                return clean
+        return f"\x1b[{code}m{clean}\x1b[0m"
 
     def _style_header(self, row: int, text: str) -> str:
         if not self.color:
             return text
+        if self.theme != "dark":
+            style = ("source", None, "id", "input", None, "source", "id", "muted")[row]
+            if row == 2 and any(
+                word in text.lower() for word in ("error", "failed", "unavailable")
+            ):
+                style = "error"
+            return self.styled(text, style)
         color = (96, 97, 92, 93, 97, 95, 96, 94)[row]
         if row == 2:
             state = text.lower()
@@ -89,10 +165,11 @@ class Terminal:
         prefix, line = self.prompt
         prefix = prefix[: max(0, width - 3)]
         visible, cursor = line.visible(max(1, width - len(prefix) - 1))
-        return f"\x1b[{height};1H\x1b[2K{prefix}{visible}\x1b[{height};{len(prefix) + cursor + 1}H"
+        return f"\x1b[{height};1H\x1b[2K{self.styled(prefix, 'input')}{self.styled(visible)}\x1b[{height};{len(prefix) + cursor + 1}H"
 
     def readline(self, prefix, poll=None, live=False):
         if not live or not self.pinned:
+            # Conventional line editors need a plain prompt for cursor positioning.
             return input(prefix)
         line = InputLine(self.history)
         with self.lock:
@@ -133,7 +210,9 @@ class Terminal:
                     self._write(self.deferred)
                     self.deferred = ""
                 if result is not None:
-                    self._write(safe_text(prefix + result) + "\n")
+                    self._write(
+                        self.styled(prefix, "input") + self.styled(result) + "\n"
+                    )
 
     def header(self, lines: list[str], announce: bool = False, force: bool = False):
         with self.lock:
@@ -205,16 +284,22 @@ class Terminal:
                 self._write("\n" + "\n".join(safe_text(x) for x in lines) + "\n\n")
             self.size = (width, height)
 
-    def write(self, text: str):
+    def write(self, text: str, style: str | None = None):
         with self.lock:
+            rendered = self.styled(text, style)
             if self.prompt:
                 width, height = shutil.get_terminal_size((100, 30))
                 if width < 70 or height < 16:
-                    self.deferred = (self.deferred + safe_text(text))[-65536:]
+                    # Keep complete styled fragments so a size cap cannot split ANSI.
+                    if len(self.deferred) + len(rendered) > 65536:
+                        self.deferred = (
+                            "[Output skipped while the terminal was too small]\n"
+                        )
+                    self.deferred += self.styled(safe_text(text)[-64000:], style)
                     return
-                self._write("\x1b8" + safe_text(text) + "\x1b7" + self._prompt_text())
+                self._write("\x1b8" + rendered + "\x1b7" + self._prompt_text())
             else:
-                self._write(safe_text(text))
+                self._write(rendered)
 
     def close(self):
         with self.lock:
