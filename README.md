@@ -1,8 +1,14 @@
 # Inkling REPL
 
-A standalone terminal chat client for Inkling served by Maya. It connects to an
-existing OpenAI-compatible server; it neither starts Float nor launches another
-model process. Python 3.10+ is the only runtime dependency.
+Chat with [Thinking Machines Lab’s Inkling](https://huggingface.co/thinkingmachines/Inkling-2-Mini)
+in the terminal using a running [Project Maya](https://github.com/mw00/project-maya)
+server. The client streams replies and keeps model settings and memory readings
+above the conversation. It uses Python 3.10+ with no third-party runtime
+dependencies and leaves the shared model running when you quit.
+
+This is an independent client developed alongside float. Hardware testing used
+the [Maya build for Inkling 2 Mini](https://github.com/alesha-pro/maya-inkling-mini).
+The client distribution contains no model weights or inference engine.
 
 ```powershell
 cd inkling-repl
@@ -35,9 +41,10 @@ The client reads only `/health`, `/api/context`, `/v1/status`, `/settings`, and
 the model inventory supplies explicit loaded/unloaded state. A healthy HTTP server
 alone does not establish that the model is loaded. Missing lifecycle metadata is
 shown as `unknown`, and an empty Maya inventory is shown as `not loaded`.
-It does not read server logs, request histories, or saved conversations. Optional
-Maya metadata endpoints may be absent on other compatible servers; select a model
-with `--model ID` or `/model ID` when the server cannot identify one.
+It does not read server logs, request histories, or saved conversations. Other
+OpenAI-compatible servers may implement chat without Maya's metadata routes.
+If `/health` is missing, `--check` can report unavailable even when chat works.
+Select a model with `--model ID` or `/model ID` if needed.
 
 The fixed header needs a VT-capable terminal at least 70 columns by 16 rows.
 Windows Terminal is supported; the client enables and restores Windows console
@@ -60,18 +67,22 @@ are restored on normal exit and handled interruptions.
 
 ## Live shared requests
 
-`--watch` or `/watch on` observes new requests reaching a local Maya server.
-Watching starts automatically in compatible interactive loopback terminals;
-`--no-watch` or `/watch off` disables it. Maya must explicitly enable its live
-observer (`MAYA_LIVE_OBSERVER=1`) and provide `/api/live/events`. An older server
-reports watch unavailable once. This endpoint is loopback-only; remote URLs do
-not enable observation. The normal chat client still works without it.
+Stock Maya supports ordinary chat. Watching other clients is experimental and
+requires a separate local server extension that provides `/api/live/events`.
+This repository ships the client side only. On a build containing that extension,
+set `MAYA_LIVE_OBSERVER=1` when starting Maya to enable the feed.
+
+Watching starts automatically in supported interactive loopback terminals.
+`--watch` or `/watch on` explicitly requests it. If the endpoint is missing,
+the REPL reports that once and ordinary chat remains available.
+Observation requires a direct loopback connection. Use `--no-watch` or
+`/watch off` to disable it.
 
 The live feed has no history replay. It shows only newly attached requests' latest
 user text, published reasoning chunks when emitted by the model, answer chunks,
-and completion/cancellation/error. Source labels such as Float are caller-reported,
-as explained by `/help`; the peer address comes from the server's socket. The
-canonical Float sender displays as `float`; transport identities are unchanged. Own requests
+and completion/cancellation/error. The caller reports its label, and Maya reads
+the peer address from the socket. The client displays the wire label `Float`
+as `float`. Own requests
 are filtered with a per-client identifier. Nothing observed is added to the local
 chat conversation or saved to disk. Disconnects, slow-observer gaps, and reconnects
 are reported once per transition; missed activity is not replayed.
@@ -113,7 +124,7 @@ cannot be read, the effective default is shown as unknown. The header reports
 your requested settings; the server may reject or transform an option.
 Context shows server capacity, not an estimated
 token count for this conversation. `/context`, `/load`, and `/unload` affect every
-client connected to Maya, including Float, and require an explicit `y`/`yes` at a
+client connected to Maya, including float, and require an explicit `y`/`yes` at a
 default-no prompt. Maya saves a successful context change in its run configuration.
 Larger context sizes may not fit available memory. Reload progress, the resulting
 actual context, and any failure/reversion appear in the header; `/refresh` updates
@@ -134,6 +145,6 @@ python -m unittest discover -s tests -v
 ```
 
 Tests use a synthetic local HTTP server; they do not run inference. `--check`
-performs a metadata-only live check. The project has no Float dependency and
+performs a metadata-only live check. The project has no float dependency and
 contains independently written client code. A license has not yet been selected;
 this is not a public release.
