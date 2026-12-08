@@ -110,7 +110,7 @@ class Repl:
             f"Requested: temp={value(self.settings.temperature, 'temperature')} | think={value(self.settings.thinking, 'reasoning_effort')} | output={value(self.settings.max_tokens, 'max_tokens')}",
             f"Requested model: {self.settings.model or 'server default'} | Received: {self.received_model}",
             f"GPU: {gpu.get('name') or 'unknown'} | load {number(gpu.get('util_pct'), '%')} | VRAM {number(gpu.get('used_mib'), '', 0)}/{number(gpu.get('total_mib'), ' MiB', 0)}",
-            f"RAM {number(ram.get('used_gib'))}/{number(ram.get('total_gib'), ' GiB')} | GPU {number(gpu.get('temp_c'), 'C')} {number(gpu.get('power_w'), 'W')} | sampled {age}",
+            f"System RAM {number(ram.get('used_gib'))}/{number(ram.get('total_gib'), ' GiB')} | GPU {number(gpu.get('temp_c'), 'C')} {number(gpu.get('power_w'), 'W')} | sampled {age}",
             (
                 ("Reload error: " + str(reload["error"]))
                 if reload.get("error")
@@ -118,8 +118,8 @@ class Repl:
             ),
         ]
 
-    def render(self, announce=False):
-        self.terminal.header(self.lines(), announce=announce)
+    def render(self, announce=False, force=False):
+        self.terminal.header(self.lines(), announce=announce, force=force)
 
     def server_state(self):
         if self.metadata.get("error"):
@@ -208,6 +208,7 @@ class Repl:
             answer = input("Continue? [y/N] ").strip().lower()
         except (EOFError, KeyboardInterrupt):
             answer = ""
+        self.render(force=True)
         if answer not in ("y", "yes"):
             self.terminal.write("No server change requested.\n")
             return
@@ -358,7 +359,11 @@ class Repl:
                     return 0
                 except KeyboardInterrupt:
                     self.terminal.write("\nPrompt cleared. /quit exits.\n")
+                    self.render(force=True)
                     continue
+                # Windows cooked input can scroll the whole console on Enter,
+                # including rows outside the VT output scrolling region.
+                self.render(force=True)
                 if not user:
                     continue
                 if user in ("/quit", "/exit"):

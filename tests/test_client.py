@@ -141,6 +141,7 @@ class HttpTests(unittest.TestCase):
         self.assertIn("temp=auto:0.7", header)
         self.assertIn("think=auto:low", header)
         self.assertIn("output=auto:2048", header)
+        self.assertIn("System RAM 4.5/unknown", header)
         self.assertLessEqual(len(repl.lines()[3]), 79)
         self.assertEqual(
             repl.settings.payload([]),
@@ -377,6 +378,32 @@ class TerminalTests(unittest.TestCase):
         refresh = output.writes[-1]
         self.assertEqual(refresh, "\x1b7\x1b[2;1H\x1b[2Kgenerating\x1b8")
 
+    def test_prompt_boundary_can_restore_header_after_console_input_scroll(self):
+        output = io.StringIO()
+        terminal = Terminal(plain=True, output=output, input_stream=io.StringIO())
+        terminal.enabled = True
+        lines = [
+            "Inkling REPL",
+            "Endpoint",
+            "Ready",
+            "Parameters",
+            "Model",
+            "GPU",
+            "RAM",
+            "Commands",
+        ]
+        with patch("shutil.get_terminal_size", return_value=(100, 30)):
+            terminal.header(lines)
+            output.seek(0)
+            output.truncate()
+            terminal.header(lines, force=True)
+        restored = output.getvalue()
+        for row, line in enumerate(lines, 1):
+            self.assertIn(f"\x1b[{row};1H\x1b[2K{line}", restored)
+        self.assertNotIn("\x1b[9;30r", restored)
+        self.assertTrue(restored.startswith("\x1b7"))
+        self.assertTrue(restored.endswith("\x1b8"))
+
     def test_no_color_preserves_colorless_fixed_header(self):
         class Tty(io.StringIO):
             def isatty(self):
@@ -388,6 +415,17 @@ class TerminalTests(unittest.TestCase):
         ):
             terminal = Terminal(output=Tty(), input_stream=Tty())
         self.assertTrue(terminal.enabled)
+        self.assertFalse(terminal.color)
+
+    def test_header_colors_are_bright_and_reset_before_chat(self):
+        output = io.StringIO()
+        terminal = Terminal(plain=True, output=output, input_stream=io.StringIO())
+        terminal.enabled = terminal.color = True
+        with patch("shutil.get_terminal_size", return_value=(100, 30)):
+            terminal.header(["Inkling REPL", "Endpoint", "Client: error"])
+        self.assertIn("\x1b[1;96mInkling REPL\x1b[0m", output.getvalue())
+        self.assertIn("\x1b[1;91mClient: error\x1b[0m", output.getvalue())
+        self.assertIn("\x1b[0m\x1b8", output.getvalue())
 
     def test_parameter_validation_preserves_previous_value(self):
         settings = Settings(temperature=0.5)

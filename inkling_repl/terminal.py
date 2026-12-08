@@ -60,12 +60,25 @@ class Terminal:
                 )
             else:
                 self.enabled = False
+        self.color = self.enabled and "NO_COLOR" not in os.environ
+
+    def _style_header(self, row: int, text: str) -> str:
+        if not self.color:
+            return text
+        color = (96, 97, 92, 93, 97, 95, 96, 94)[row]
+        if row == 2:
+            state = text.lower()
+            if any(word in state for word in ("error", "failed", "unavailable")):
+                color = 91
+            elif "client: ready | server: ready" not in state:
+                color = 93
+        return f"\x1b[1;{color}m{text}\x1b[0m"
 
     def _write(self, value: str):
         self.output.write(value)
         self.output.flush()
 
-    def header(self, lines: list[str], announce: bool = False):
+    def header(self, lines: list[str], announce: bool = False, force: bool = False):
         with self.lock:
             if self.closed:
                 return
@@ -86,7 +99,8 @@ class Terminal:
                 changed = [
                     row
                     for row, text in enumerate(rendered)
-                    if entering
+                    if force
+                    or entering
                     or len(self.header_cache) <= row
                     or self.header_cache[row] != text
                 ]
@@ -97,7 +111,10 @@ class Terminal:
                     if entering or resized:
                         parts.append(f"\x1b[{self.HEADER_ROWS + 1};{height}r")
                     for row in changed:
-                        parts.append(f"\x1b[{row + 1};1H\x1b[2K" + rendered[row])
+                        parts.append(
+                            f"\x1b[{row + 1};1H\x1b[2K"
+                            + self._style_header(row, rendered[row])
+                        )
                     parts.append("\x1b8")
                     if entering:
                         parts.append(f"\x1b[{self.HEADER_ROWS + 1};1H")

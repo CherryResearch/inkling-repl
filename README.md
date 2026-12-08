@@ -43,7 +43,9 @@ The fixed header needs a VT-capable terminal at least 70 columns by 16 rows.
 Windows Terminal is supported; the client enables and restores Windows console
 VT output. Narrow terminals, redirected input/output, `TERM=dumb`, and
 `--plain` use ordinary text output. Terminal resize is checked on header refresh.
-The layout uses no colors and remains available with `NO_COLOR` set.
+Bright header colors distinguish status, settings, VRAM, and System RAM. Set
+`NO_COLOR` to disable color while keeping the fixed layout. Plain or redirected
+output contains no terminal escape sequences.
 Scrollback behavior inside a VT scrolling region depends on the terminal host;
 `--plain` provides normal full scrollback. The terminal's scroll region and mode
 are restored on normal exit and handled interruptions.
