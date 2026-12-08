@@ -27,7 +27,7 @@ class Terminal:
     HEADER_ROWS = 8
     PALETTES = {
         "dark": {
-            "reasoning": (155, 201, 255),
+            "reasoning": (242, 182, 213),
             "id": (184, 230, 184),
             "input": (240, 212, 154),
             "answer": (243, 246, 251),
@@ -36,7 +36,7 @@ class Terminal:
             "error": (255, 160, 160),
         },
         "light": {
-            "reasoning": (36, 90, 140),
+            "reasoning": (138, 49, 92),
             "id": (32, 100, 58),
             "input": (117, 80, 0),
             "answer": (24, 35, 49),
@@ -47,7 +47,7 @@ class Terminal:
     }
     INDEXED = {
         "dark": {
-            "reasoning": 153,
+            "reasoning": 218,
             "id": 151,
             "input": 223,
             "answer": 255,
@@ -56,7 +56,7 @@ class Terminal:
             "error": 217,
         },
         "light": {
-            "reasoning": 25,
+            "reasoning": 89,
             "id": 22,
             "input": 94,
             "answer": 234,

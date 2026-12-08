@@ -23,7 +23,7 @@ class StylingTests(unittest.TestCase):
         terminal.write("First line\nSecond line", style="reasoning")
         terminal.write("Answer", style="answer")
         self.assertIn(
-            "\x1b[38;2;155;201;255mFirst line\nSecond line\x1b[0m", output.getvalue()
+            "\x1b[38;2;242;182;213mFirst line\nSecond line\x1b[0m", output.getvalue()
         )
         self.assertIn("\x1b[1;38;2;243;246;251mAnswer\x1b[0m", output.getvalue())
         self.assertTrue(output.getvalue().endswith("\x1b[0m"))
@@ -67,10 +67,10 @@ class StylingTests(unittest.TestCase):
 
     def test_light_and_indexed_palettes_and_native_fallback(self):
         terminal, _ = self.terminal(theme="light")
-        self.assertIn("38;2;36;90;140", terminal.styled("reason", "reasoning"))
+        self.assertIn("38;2;138;49;92", terminal.styled("reason", "reasoning"))
         self.assertIn("38;2;32;100;58", terminal.styled("id", "id"))
         terminal.color_depth = 256
-        self.assertIn("38;5;25", terminal.styled("reason", "reasoning"))
+        self.assertIn("38;5;89", terminal.styled("reason", "reasoning"))
         terminal.theme = "native"
         self.assertEqual(terminal.styled("reason", "reasoning"), "reason")
         self.assertEqual(terminal.styled("done", "muted"), "done")
@@ -129,7 +129,7 @@ class StylingTests(unittest.TestCase):
         )
         value = output.getvalue()
         self.assertIn("\x1b[38;2;184;230;184m#9abcdef0\x1b[0m", value)
-        self.assertIn("\x1b[38;2;155;201;255mPublished reasoning\x1b[0m", value)
+        self.assertIn("\x1b[38;2;242;182;213mPublished reasoning\x1b[0m", value)
         self.assertIn("\x1b[1;38;2;243;246;251mFinal answer\x1b[0m", value)
         self.assertIn("float @ 127.0.0.1", safe_text(value))
         self.assertIn(request_id, observer.seen)
@@ -156,7 +156,7 @@ class StylingTests(unittest.TestCase):
         repl = Repl(client, terminal, Settings(model="test"), watch=False)
         repl.generate("Own prompt")
         self.assertIn(
-            "\x1b[38;2;155;201;255mOwn published reasoning.\x1b[0m", output.getvalue()
+            "\x1b[38;2;242;182;213mOwn published reasoning.\x1b[0m", output.getvalue()
         )
         self.assertIn("\x1b[1;38;2;243;246;251mOwn answer.\x1b[0m", output.getvalue())
 

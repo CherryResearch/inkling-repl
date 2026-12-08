@@ -46,7 +46,7 @@ VT output. Narrow terminals, redirected input/output, `TERM=dumb`, and
 Bright header colors distinguish status, settings, VRAM, and System RAM. Set
 `NO_COLOR` to disable color while keeping the fixed layout. Plain or redirected
 output contains no terminal escape sequences.
-Reasoning uses pale blue on dark backgrounds, IDs pale green, input labels a warm
+Reasoning uses pale pink on dark backgrounds, IDs pale green, input labels a warm
 accent, and answers a brighter weight; completion lines stay quieter. Set
 `INKLING_THEME=dark` or `INKLING_THEME=light` to choose the background palette.
 Otherwise, known black/white `COLORFGBG` backgrounds are detected; unknown themes
