@@ -50,6 +50,33 @@ Scrollback behavior inside a VT scrolling region depends on the terminal host;
 `--plain` provides normal full scrollback. The terminal's scroll region and mode
 are restored on normal exit and handled interruptions.
 
+## Live shared requests
+
+`--watch` or `/watch on` observes new requests reaching a local Maya server.
+Watching starts automatically in compatible interactive loopback terminals;
+`--no-watch` or `/watch off` disables it. Maya must explicitly enable its live
+observer (`MAYA_LIVE_OBSERVER=1`) and provide `/api/live/events`. An older server
+reports watch unavailable once. This endpoint is loopback-only; remote URLs do
+not enable observation. The normal chat client still works without it.
+
+The live feed has no history replay. It shows only newly attached requests' latest
+user text, published reasoning chunks when emitted by the model, answer chunks,
+and completion/cancellation/error. Source labels such as Float are caller-reported,
+as explained by `/help`; the peer address comes from the server's socket. Own requests
+are filtered with a per-client identifier. Nothing observed is added to the local
+chat conversation or saved to disk. Disconnects, slow-observer gaps, and reconnects
+are reported once per transition; missed activity is not replayed.
+
+While watching, a separate bottom prompt row preserves the draft during incoming
+activity. It supports Left/Right, Home/End, Delete/Backspace, Up/Down history,
+Ctrl+A/E/U/W, and Ctrl+C to clear. Long drafts scroll horizontally. Watch-off and
+plain modes retain conventional terminal input. Resize refreshes the layout;
+use a terminal at least 70 columns by 16 rows for watching. External activity
+received during this client's own answer is displayed when its prompt returns,
+so two answers do not interleave. Shared-server changes still require confirmation.
+Header generation settings apply to this client's next turn; another client's
+observed request can use different settings.
+
 ## Chat and settings
 
 Type one message per line. Reasoning and the final answer stream separately.
@@ -59,6 +86,7 @@ Type one message per line. Reasoning and the final answer stream separately.
 | `/help` | Show commands |
 | `/reset` | Clear this client's in-memory conversation |
 | `/refresh` | Refresh health, context and resource readings |
+| `/watch on` / `/watch off` | Observe new shared requests / stop observing |
 | `/temperature 0.8` | Request temperature 0..2; `auto` omits the override |
 | `/think high` | Request a named reasoning level or 0..0.99; `auto` omits it |
 | `/max-tokens 4096` | Set an output cap; `auto` leaves the server default |
@@ -72,8 +100,8 @@ Temperature, thinking, and the output cap stay in auto mode unless set explicitl
 Auto values are omitted from inference requests, so changed server defaults take
 effect on the next turn. The header shows, for example, `auto:0.7` (`auto:?` when
 unknown): current shared settings override the run defaults reported by health. If shared settings
-cannot be read, the effective default is shown as unknown. The header labels
-explicit choices **requested** because a server may reject or transform an option.
+cannot be read, the effective default is shown as unknown. The header reports
+your requested settings; the server may reject or transform an option.
 Context shows server capacity, not an estimated
 token count for this conversation. `/context`, `/load`, and `/unload` affect every
 client connected to Maya, including Float, and require an explicit `y`/`yes` at a

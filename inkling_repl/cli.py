@@ -13,12 +13,14 @@ import urllib.parse
 
 from .client import Client, ClientError, Settings
 from .terminal import Terminal
+from .observer import Observer, is_loopback
 
 
 HELP = """Type a message and press Enter. Each line sends one turn.
 /help                 Show commands
 /reset                Clear only this client's in-memory conversation
 /refresh              Refresh server health, context and resources
+/watch on|off         Observe new shared requests (local interactive terminals)
 /temperature VALUE    Set 0..2, or auto to use the server default
 /think VALUE          none|minimal|low|medium|high|xhigh, 0..0.99, or auto
 /max-tokens VALUE     Positive output-token cap, or auto
@@ -29,6 +31,8 @@ HELP = """Type a message and press Enter. Each line sends one turn.
 /quit                 Leave; the Maya server keeps running
 Ctrl+C cancels a response or clears the prompt; Ctrl+D/Z exits.
 No messages are saved to disk. /reset does not change server state.
+Live source names are caller-reported; peer IPs are observed by Maya.
+Live reasoning is only the reasoning content published by the model.
 """
 
 
@@ -66,7 +70,9 @@ def set_parameter(settings: Settings, command: str, value: str):
 
 
 class Repl:
-    def __init__(self, client: Client, terminal: Terminal, settings: Settings):
+    def __init__(
+        self, client: Client, terminal: Terminal, settings: Settings, watch=None
+    ):
         self.client, self.terminal, self.settings = client, terminal, settings
         self.messages: list[dict] = []
         self.metadata: dict = {}
@@ -77,6 +83,8 @@ class Repl:
         self.refresh_lock = threading.Lock()
         self.worker = None
         self.context_target = None
+        self.watch_requested = watch
+        self.observer = None
         host = urllib.parse.urlsplit(client.url).hostname
         try:
             self.ips = ", ".join(
@@ -91,6 +99,8 @@ class Repl:
         machine = self.metadata.get("machine") or {}
         gpu, ram = machine.get("gpu") or {}, machine.get("ram") or {}
         server = self.server_state()
+        if self.observer and self.observer.active and server == "ready":
+            server = "generating (shared)"
         reload = context.get("reload") or {}
         ctx = context.get("context") or health.get("max_context") or "unknown"
         defaults = self.metadata.get("defaults") or {}
@@ -104,13 +114,13 @@ class Repl:
             else "never"
         )
         return [
-            f"Inkling REPL | {health.get('model_label') or health.get('model') or 'model unknown'}",
+            f"Inkling REPL | {health.get('model_label') or health.get('model') or 'model unknown'} | Watch: {self.observer.state if self.observer else 'off'}",
             f"Endpoint: {self.client.url} | IPs: {self.ips}",
             f"Client: {self.status} | Server: {server} | Context: {ctx} tokens",
-            f"Requested: temp={value(self.settings.temperature, 'temperature')} | think={value(self.settings.thinking, 'reasoning_effort')} | output={value(self.settings.max_tokens, 'max_tokens')}",
+            f"Your settings: temp={value(self.settings.temperature, 'temperature')} | think={value(self.settings.thinking, 'reasoning_effort')} | output={value(self.settings.max_tokens, 'max_tokens')}",
             f"Requested model: {self.settings.model or 'server default'} | Received: {self.received_model}",
-            f"GPU: {gpu.get('name') or 'unknown'} | load {number(gpu.get('util_pct'), '%')} | VRAM {number(gpu.get('used_mib'), '', 0)}/{number(gpu.get('total_mib'), ' MiB', 0)}",
-            f"System RAM {number(ram.get('used_gib'))}/{number(ram.get('total_gib'), ' GiB')} | GPU {number(gpu.get('temp_c'), 'C')} {number(gpu.get('power_w'), 'W')} | sampled {age}",
+            f"GPU: {gpu.get('name') or 'unknown'} | load {number(gpu.get('util_pct'), '%')} | {number(gpu.get('temp_c'), 'C')} {number(gpu.get('power_w'), 'W')}",
+            f"VRAM {number(gpu.get('used_mib'), '', 0)}/{number(gpu.get('total_mib'), ' MiB', 0)} | System RAM {number(ram.get('used_gib'))}/{number(ram.get('total_gib'), ' GiB')} | sampled {age}",
             (
                 ("Reload error: " + str(reload["error"]))
                 if reload.get("error")
@@ -120,6 +130,41 @@ class Repl:
 
     def render(self, announce=False, force=False):
         self.terminal.header(self.lines(), announce=announce, force=force)
+
+    def watching(self):
+        return self.observer is not None and self.observer.state in (
+            "connecting",
+            "on",
+            "disconnected",
+        )
+
+    def poll_live(self):
+        if self.observer and self.terminal.pinned:
+            before = self.observer.state, len(self.observer.active)
+            self.observer.drain()
+            if before != (self.observer.state, len(self.observer.active)):
+                self.render()
+
+    def set_watch(self, enabled):
+        if self.observer:
+            self.observer.stop()
+            self.observer = None
+        if enabled:
+            if not is_loopback(self.client.url):
+                self.terminal.write(
+                    "Live watch is restricted to a loopback Maya server.\n"
+                )
+                return
+            if not self.terminal.pinned:
+                self.terminal.write(
+                    "Live watch needs an interactive VT terminal at least 70 columns by 16 rows.\n"
+                )
+                return
+            self.observer = Observer(self.client, self.terminal.write)
+            self.observer.start()
+        else:
+            self.terminal.write("Live watch off.\n")
+        self.render()
 
     def server_state(self):
         if self.metadata.get("error"):
@@ -205,7 +250,13 @@ class Repl:
             f"{action} at {self.client.url}. This affects every connected client, including Float.\n"
         )
         try:
-            answer = input("Continue? [y/N] ").strip().lower()
+            answer = (
+                self.terminal.readline(
+                    "Continue? [y/N] ", poll=self.poll_live, live=self.watching()
+                )
+                .strip()
+                .lower()
+            )
         except (EOFError, KeyboardInterrupt):
             answer = ""
         self.render(force=True)
@@ -351,10 +402,21 @@ class Repl:
             target=self.monitor, name="inkling-status", daemon=True
         )
         self.worker.start()
+        if self.watch_requested is True or (
+            self.watch_requested is None
+            and self.terminal.pinned
+            and is_loopback(self.client.url)
+        ):
+            self.set_watch(True)
         try:
             while True:
                 try:
-                    user = input("\nyou> ").strip()
+                    self.poll_live()
+                    user = self.terminal.readline(
+                        "you> " if self.watching() else "\nyou> ",
+                        poll=self.poll_live,
+                        live=self.watching(),
+                    ).strip()
                 except EOFError:
                     return 0
                 except KeyboardInterrupt:
@@ -386,6 +448,11 @@ class Repl:
                 elif user.startswith("/"):
                     command, _, value = user.partition(" ")
                     try:
+                        if command == "/watch":
+                            if value.strip() not in ("on", "off"):
+                                raise ValueError("Use /watch on or /watch off")
+                            self.set_watch(value.strip() == "on")
+                            continue
                         if command in ("/load", "/unload", "/context"):
                             self.server_command(command, value.strip())
                             continue
@@ -400,6 +467,8 @@ class Repl:
                     self.generate(user)
         finally:
             self.stop.set()
+            if self.observer:
+                self.observer.stop()
 
 
 def main(argv=None):
@@ -415,6 +484,12 @@ def main(argv=None):
     parser.add_argument("--temperature", type=float)
     parser.add_argument("--think")
     parser.add_argument("--max-tokens", "--max-output", type=int)
+    parser.add_argument(
+        "--watch",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="Observe new local Maya requests; auto in compatible interactive terminals",
+    )
     parser.add_argument(
         "--plain", action="store_true", help="Disable the fixed VT status header"
     )
@@ -437,7 +512,7 @@ def main(argv=None):
     except ValueError as exc:
         parser.error(str(exc))
     with Terminal(plain=args.plain or args.check) as terminal:
-        repl = Repl(client, terminal, settings)
+        repl = Repl(client, terminal, settings, watch=args.watch)
         if args.check:
             repl.refresh()
             repl.select_server_model()

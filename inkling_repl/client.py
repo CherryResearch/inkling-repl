@@ -7,6 +7,7 @@ import threading
 import urllib.error
 import urllib.parse
 import urllib.request
+import uuid
 from dataclasses import dataclass
 from typing import Callable, Iterator
 
@@ -66,9 +67,14 @@ class Client:
         self.url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
         self.api_key = api_key
         self.timeout = timeout
+        self.client_id = uuid.uuid4().hex
 
     def request(
-        self, path: str, payload: dict | None = None, timeout: float | None = None
+        self,
+        path: str,
+        payload: dict | None = None,
+        timeout: float | None = None,
+        extra_headers: dict | None = None,
     ):
         headers = {"Accept": "application/json"}
         if self.api_key:
@@ -79,6 +85,15 @@ class Client:
             headers.update(
                 {"Content-Type": "application/json", "Accept": "text/event-stream"}
             )
+        if path == "/v1/chat/completions":
+            headers.update(
+                {
+                    "X-Inkling-Client": "Inkling REPL",
+                    "X-Inkling-Client-ID": self.client_id,
+                    "X-Inkling-Request-ID": uuid.uuid4().hex,
+                }
+            )
+        headers.update(extra_headers or {})
         request = urllib.request.Request(self.url + path, data=data, headers=headers)
         try:
             return urllib.request.urlopen(request, timeout=timeout or self.timeout)
@@ -107,6 +122,35 @@ class Client:
         if not isinstance(value, dict):
             raise ClientError(f"Expected an object from {path}")
         return value
+
+    def live_events(self, stopped: threading.Event, opened=None):
+        """Subscribe from now; never send a replay cursor or read history."""
+        with self.request(
+            "/api/live/events",
+            timeout=15,
+            extra_headers={"Accept": "text/event-stream", "X-Maya-Live-Observer": "1"},
+        ) as response:
+            if opened:
+                opened(response)
+            name, data = "message", []
+            for raw in response:
+                if stopped.is_set():
+                    return
+                line = raw.decode("utf-8", "replace").rstrip("\r\n")
+                if line.startswith("event:"):
+                    name = line[6:].strip()
+                elif line.startswith("data:"):
+                    data.append(line[5:].lstrip())
+                elif not line and data:
+                    try:
+                        event = json.loads("\n".join(data))
+                    except ValueError as exc:
+                        raise ClientError("Malformed live event") from exc
+                    if not isinstance(event, dict):
+                        raise ClientError("Malformed live event")
+                    event.setdefault("type", name)
+                    yield event
+                    name, data = "message", []
 
     def metadata(self) -> dict:
         result = {

@@ -142,6 +142,8 @@ class HttpTests(unittest.TestCase):
         self.assertIn("think=auto:low", header)
         self.assertIn("output=auto:2048", header)
         self.assertIn("System RAM 4.5/unknown", header)
+        self.assertIn("VRAM 1234/9999 MiB", repl.lines()[6])
+        self.assertLessEqual(len(repl.lines()[6]), 79)
         self.assertLessEqual(len(repl.lines()[3]), 79)
         self.assertEqual(
             repl.settings.payload([]),
