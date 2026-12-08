@@ -10,6 +10,11 @@ This is an independent client developed alongside float. Hardware testing used
 the [Maya build for Inkling 2 Mini](https://github.com/alesha-pro/maya-inkling-mini).
 The client distribution contains no model weights or inference engine.
 
+**[Use Inkling REPL with float](docs/using-with-float.md)** — install the client,
+reuse a running Maya server, and connect both interfaces to the same model.
+
+![Inkling REPL showing pink reasoning, a streamed answer, and model and memory status](docs/assets/inkling-terminal.png)
+
 ```powershell
 cd inkling-repl
 python -m inkling_repl
