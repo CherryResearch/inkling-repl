@@ -1,0 +1,100 @@
+# Inkling REPL
+
+A standalone terminal chat client for Inkling served by Maya. It connects to an
+existing OpenAI-compatible server; it neither starts Float nor launches another
+model process. Python 3.10+ is the only runtime dependency.
+
+```powershell
+cd inkling-repl
+python -m inkling_repl
+```
+
+For another computer or port:
+
+```text
+python -m inkling_repl --url http://127.0.0.1:18000 --think high
+python -m inkling_repl --check
+```
+
+Optional installation: `python -m pip install -e .`, then run `inkling`.
+`INKLING_URL` supplies the default URL. `INKLING_API_KEY` supplies an optional
+bearer token without exposing it in command-line arguments. URLs with a `/v1`
+suffix are accepted. Use HTTPS when sending credentials over a network.
+
+## Terminal layout
+
+Eight fixed rows show the server model name, endpoint and resolved IP addresses,
+client/server status, context capacity, requested generation settings, the model
+reported by the response, and server GPU/VRAM/RAM telemetry. Chat scrolls below.
+Metadata refreshes about every two seconds when the server responds promptly;
+unreported values say `unknown`. GPU and RAM figures are machine-level server
+readings, not this client's memory consumption or exact model-only allocation.
+
+The client reads only `/health`, `/api/context`, `/v1/status`, `/settings`, and
+`/v1/models` for metadata. `/settings` supplies current shared generation defaults;
+the model inventory supplies explicit loaded/unloaded state. A healthy HTTP server
+alone does not establish that the model is loaded. Missing lifecycle metadata is
+shown as `unknown`, and an empty Maya inventory is shown as `not loaded`.
+It does not read server logs, request histories, or saved conversations. Optional
+Maya metadata endpoints may be absent on other compatible servers; select a model
+with `--model ID` or `/model ID` when the server cannot identify one.
+
+The fixed header needs a VT-capable terminal at least 70 columns by 16 rows.
+Windows Terminal is supported; the client enables and restores Windows console
+VT output. Narrow terminals, redirected input/output, `TERM=dumb`, and
+`--plain` use ordinary text output. Terminal resize is checked on header refresh.
+The layout uses no colors and remains available with `NO_COLOR` set.
+Scrollback behavior inside a VT scrolling region depends on the terminal host;
+`--plain` provides normal full scrollback. The terminal's scroll region and mode
+are restored on normal exit and handled interruptions.
+
+## Chat and settings
+
+Type one message per line. Reasoning and the final answer stream separately.
+
+| Command | Effect |
+| --- | --- |
+| `/help` | Show commands |
+| `/reset` | Clear this client's in-memory conversation |
+| `/refresh` | Refresh health, context and resource readings |
+| `/temperature 0.8` | Request temperature 0..2; `auto` omits the override |
+| `/think high` | Request a named reasoning level or 0..0.99; `auto` omits it |
+| `/max-tokens 4096` | Set an output cap; `auto` leaves the server default |
+| `/model inkling-2-mini` | Select the model ID for the next request |
+| `/context 32768` | Confirm a shared-server context reload; `/context` alone shows bounds |
+| `/load` | Confirm loading the current server model |
+| `/unload` | Confirm unloading the current server model to release its resources |
+| `/quit` | Exit the client while Maya keeps running |
+
+Temperature, thinking, and the output cap stay in auto mode unless set explicitly.
+Auto values are omitted from inference requests, so changed server defaults take
+effect on the next turn. The header shows, for example, `auto:0.7` (`auto:?` when
+unknown): current shared settings override the run defaults reported by health. If shared settings
+cannot be read, the effective default is shown as unknown. The header labels
+explicit choices **requested** because a server may reject or transform an option.
+Context shows server capacity, not an estimated
+token count for this conversation. `/context`, `/load`, and `/unload` affect every
+client connected to Maya, including Float, and require an explicit `y`/`yes` at a
+default-no prompt. Maya saves a successful context change in its run configuration.
+Larger context sizes may not fit available memory. Reload progress, the resulting
+actual context, and any failure/reversion appear in the header; `/refresh` updates
+them immediately. A failed request is reported without retrying the mutation.
+
+Ctrl+C cancels a response and returns to the prompt. It closes this client's HTTP
+connection; the server may need time to notice the disconnect or finish current
+work. Interrupted/failed/empty responses remain visible but are not silently
+added as completed conversation turns. Resend your message to retry. Tool calls
+are reported as unsupported and never executed. Closing the prompt does not stop
+Maya. Messages live in memory only; there is no automatic disk persistence, but
+the server receives each turn and may have its own storage policy.
+
+## Development
+
+```text
+python -m unittest discover -s tests -v
+```
+
+Tests use a synthetic local HTTP server; they do not run inference. `--check`
+performs a metadata-only live check. The project has no Float dependency and
+contains independently written client code. A license has not yet been selected;
+this is not a public release.

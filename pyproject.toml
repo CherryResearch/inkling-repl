@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "inkling-repl"
+version = "0.1.0"
+description = "A standalone terminal chat client for Inkling served by Maya"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+inkling = "inkling_repl.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["inkling_repl*"]
