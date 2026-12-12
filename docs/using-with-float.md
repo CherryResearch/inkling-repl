@@ -1,24 +1,23 @@
-# Use Inkling REPL with float
+# Use Inkling REPL with Float
 
-Maya runs Inkling. The REPL and float can talk to the same loaded model and keep separate conversations.
+Maya runs Inkling. The REPL and [Float](https://github.com/CherryResearch/float#inkling-2-mini-via-maya) can talk to the same loaded model and keep separate conversations.
 
 ## 1. Connect the terminal
 
-If Maya is already running, leave it open. Otherwise, follow the [Inkling Mini build guide](https://github.com/alesha-pro/maya-inkling-mini#quick-start) or [Project Maya's setup instructions](https://github.com/mw00/project-maya#quick-start). The commands below assume Maya is listening on port 18000 on this computer.
+If Maya is already running, leave it open. Otherwise, follow the [Inkling 2 Mini build guide](https://github.com/alesha-pro/maya-inkling-mini/blob/main/docs/INKLING2-MINI.md). The commands below assume Maya is listening on port 18000 on this computer.
 
-With Python 3.10 or newer, run these commands from the parent directory where you want the client. If you already have the checkout, start in that directory and skip the first two lines.
+With Python 3.10 or newer, you can [install the release wheel](../README.md#quick-start) or run directly from a source checkout. For the source option, start in the parent directory where you want the client.
 
 ```sh
 git clone https://github.com/CherryResearch/inkling-repl.git
 cd inkling-repl
-python -m pip install .
 python -m inkling_repl --url http://127.0.0.1:18000 --check
 python -m inkling_repl --url http://127.0.0.1:18000 --no-watch
 ```
 
 The check reads server metadata. In the interactive terminal, look for the model ID and loaded state, then type a question. The header keeps the context, sampling settings, VRAM and system RAM visible while the answer scrolls. An empty model inventory can mean the weights are unloaded. Use `/load` and confirm if you want to load them.
 
-## 2. Connect float
+## 2. Connect Float
 
 1. In a float build with the runtime card, open the right-hand agent console and choose **Float Runtime → Settings**.
 2. Under **Engine or endpoint**, choose **Maya (Inkling)** for the local server above. For a different address, choose **Custom server endpoint**, enter its API base (for example, `http://127.0.0.1:18000/v1`), and select **Apply endpoint**.

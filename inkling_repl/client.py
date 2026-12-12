@@ -11,6 +11,10 @@ import uuid
 from dataclasses import dataclass
 from typing import Callable, Iterator
 
+from . import __version__
+
+TINKER_URL = "https://tinker.thinkingmachines.dev/services/tinker-prod/oai/api"
+
 
 class ClientError(Exception):
     """An actionable connection, provider, or malformed-response error."""
@@ -65,6 +69,7 @@ class Client:
         if path.endswith("/v1"):
             path = path[:-3]
         self.url = urllib.parse.urlunsplit((parsed.scheme, parsed.netloc, path, "", ""))
+        self.is_tinker = self.url == TINKER_URL
         self.api_key = api_key
         self.timeout = timeout
         self.client_id = uuid.uuid4().hex
@@ -76,9 +81,10 @@ class Client:
         timeout: float | None = None,
         extra_headers: dict | None = None,
     ):
-        headers = {"Accept": "application/json"}
-        if self.api_key:
-            headers["Authorization"] = "Bearer " + self.api_key
+        headers = {
+            "Accept": "application/json",
+            "User-Agent": f"Inkling-REPL/{__version__} (+https://github.com/CherryResearch/inkling-repl)",
+        }
         data = None
         if payload is not None:
             data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -95,6 +101,8 @@ class Client:
             )
         headers.update(extra_headers or {})
         request = urllib.request.Request(self.url + path, data=data, headers=headers)
+        if self.api_key:
+            request.add_unredirected_header("Authorization", "Bearer " + self.api_key)
         try:
             return urllib.request.urlopen(request, timeout=timeout or self.timeout)
         except urllib.error.HTTPError as exc:
@@ -153,6 +161,17 @@ class Client:
                     name, data = "message", []
 
     def metadata(self) -> dict:
+        if self.is_tinker:
+            # The hosted inventory verifies API access, not which weights are loaded.
+            status = {"health": {"model_label": "Tinker"}, "hosted": True}
+            try:
+                inventory = self.get_json("/v1/models")
+                if not isinstance(inventory.get("data"), list):
+                    raise ClientError("Expected a model list from Tinker")
+            except ClientError as exc:
+                status["error"] = str(exc)
+            return status
+
         result = {
             "health": {},
             "context": {},

@@ -5,9 +5,68 @@ import unittest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 
-from inkling_repl.client import Client, ClientError, Settings
-from inkling_repl.cli import Repl, set_parameter
+from inkling_repl.client import TINKER_URL, Client, ClientError, Settings
+from inkling_repl.cli import Repl, main, set_parameter
 from inkling_repl.terminal import Terminal, safe_text
+
+
+class TinkerTests(unittest.TestCase):
+    def test_hosted_check_uses_tinker_key_and_only_the_inventory(self):
+        environment = {
+            "TINKER_API_KEY": "test-credential",
+            "INKLING_API_KEY": "other-credential",
+            "INKLING_URL": "https://example.invalid",
+        }
+        output = io.StringIO()
+        with (
+            patch.dict("os.environ", environment),
+            patch("socket.getaddrinfo", return_value=[]),
+            patch(
+                "urllib.request.urlopen", return_value=io.BytesIO(b'{"data":[]}')
+            ) as opened,
+            patch("sys.stdout", output),
+        ):
+            self.assertEqual(main(["--tinker", "--check"]), 0)
+        opened.assert_called_once()
+        request = opened.call_args.args[0]
+        self.assertEqual(request.full_url, TINKER_URL + "/v1/models")
+        self.assertEqual(request.get_header("Authorization"), "Bearer test-credential")
+        self.assertNotIn("Authorization", request.headers)
+        self.assertIn("Inkling-REPL/", request.get_header("User-agent"))
+        self.assertIn("Server: API reachable", output.getvalue())
+        self.assertIn("thinkingmachines/Inkling-2-Mini", output.getvalue())
+        self.assertNotIn("test-credential", output.getvalue())
+
+    def test_hosted_chat_skips_maya_controls_and_polling(self):
+        client = Client(TINKER_URL + "/v1")
+        output = io.StringIO()
+        terminal = Terminal(plain=True, output=output, input_stream=io.StringIO())
+        with patch("socket.getaddrinfo", return_value=[]):
+            repl = Repl(client, terminal, Settings("test-model"))
+        with (
+            patch.object(client, "get_json", return_value={"data": []}) as fetch,
+            patch.object(
+                terminal, "readline", side_effect=["/load", "/context 32768", "/quit"]
+            ),
+        ):
+            self.assertEqual(repl.run(), 0)
+        fetch.assert_called_once_with("/v1/models")
+        self.assertIsNone(repl.worker)
+        self.assertIn("requires a Maya server", output.getvalue())
+
+    def test_no_access_is_reported_and_no_key_goes_to_a_custom_url(self):
+        output = io.StringIO()
+        with (
+            patch.dict("os.environ", {"TINKER_API_KEY": "test-credential"}, clear=True),
+            patch("socket.getaddrinfo", return_value=[]),
+            patch("sys.stdout", output),
+            patch.object(Client, "get_json", side_effect=ClientError("Denied")),
+        ):
+            self.assertEqual(main(["--tinker", "--check"]), 1)
+            self.assertIn("Denied", output.getvalue())
+            with patch.object(Repl, "run", autospec=True, return_value=0) as call:
+                main(["--url", "https://example.invalid"])
+                self.assertIsNone(call.call_args.args[0].client.api_key)
 
 
 class Handler(BaseHTTPRequestHandler):

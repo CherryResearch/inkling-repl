@@ -11,7 +11,7 @@ import threading
 import time
 import urllib.parse
 
-from .client import Client, ClientError, Settings
+from .client import TINKER_URL, Client, ClientError, Settings
 from .terminal import Terminal
 from .observer import Observer, is_loopback
 
@@ -113,7 +113,7 @@ class Repl:
             if self.last_refresh
             else "never"
         )
-        return [
+        lines = [
             f"Inkling REPL | {health.get('model_label') or health.get('model') or 'model unknown'} | Watch: {self.observer.state if self.observer else 'off'}",
             f"Endpoint: {self.client.url} | IPs: {self.ips}",
             f"Client: {self.status} | Server: {server} | Context: {ctx} tokens",
@@ -127,6 +127,14 @@ class Repl:
                 else "/help /reset /refresh /temperature /think /max-tokens /context /load /unload /quit"
             ),
         ]
+        if self.metadata.get("hosted"):
+            lines[2] = f"Client: {self.status} | Server: {server}"
+            lines[5:] = [
+                f"API check: {age} | /refresh checks access again",
+                "Hosted inference | Hardware readings and model controls require Maya",
+                "/help /reset /refresh /temperature /think /max-tokens /model /quit",
+            ]
+        return lines
 
     def render(self, announce=False, force=False):
         self.terminal.header(self.lines(), announce=announce, force=force)
@@ -169,6 +177,8 @@ class Repl:
     def server_state(self):
         if self.metadata.get("error"):
             return "unavailable"
+        if self.metadata.get("hosted"):
+            return "API reachable"
         health = self.metadata.get("health") or {}
         reload = (self.metadata.get("context") or {}).get("reload") or {}
         if reload.get("state") in ("waiting", "running"):
@@ -181,7 +191,9 @@ class Repl:
         return "ready" if state == "loaded" else state
 
     def idle_status(self):
-        return "ready" if self.server_state() == "ready" else "waiting for server"
+        if self.server_state() in ("ready", "API reachable"):
+            return "ready"
+        return "waiting for server"
 
     def refresh(self):
         with self.refresh_lock:
@@ -209,6 +221,9 @@ class Repl:
 
     def server_command(self, command: str, value: str):
         """Explicit confirmation is limited to changes shared with every server client."""
+        if self.client.is_tinker:
+            self.terminal.write(f"{command} requires a Maya server.\n")
+            return
         self.refresh()
         context = self.metadata.get("context") or {}
         target = None
@@ -394,17 +409,23 @@ class Repl:
         self.select_server_model()
         self.status = self.idle_status()
         self.render(announce=True)
-        self.terminal.write(
-            "Standalone chat. /help lists commands; /quit leaves Maya running.\n"
-        )
-        if self.metadata.get("error"):
+        if self.client.is_tinker:
             self.terminal.write(
-                self.metadata["error"] + "\nStart Maya separately, then use /refresh.\n"
+                "Hosted Tinker chat. /help lists commands; /quit exits.\n"
             )
-        self.worker = threading.Thread(
-            target=self.monitor, name="inkling-status", daemon=True
-        )
-        self.worker.start()
+        else:
+            self.terminal.write(
+                "Standalone chat. /help lists commands; /quit leaves Maya running.\n"
+            )
+        if self.metadata.get("error"):
+            self.terminal.write(self.metadata["error"] + "\n")
+            if not self.client.is_tinker:
+                self.terminal.write("Start Maya separately, then use /refresh.\n")
+        if not self.client.is_tinker:
+            self.worker = threading.Thread(
+                target=self.monitor, name="inkling-status", daemon=True
+            )
+            self.worker.start()
         if self.watch_requested is True or (
             self.watch_requested is None
             and self.terminal.pinned
@@ -478,10 +499,14 @@ def main(argv=None):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     parser = argparse.ArgumentParser(
-        description="Standalone Inkling/Maya chat with a fixed status header"
+        description="Chat with Inkling on Maya or Tinker from the terminal"
     )
-    parser.add_argument(
+    endpoint = parser.add_mutually_exclusive_group()
+    endpoint.add_argument(
         "--url", default=os.environ.get("INKLING_URL", "http://127.0.0.1:18000")
+    )
+    endpoint.add_argument(
+        "--tinker", action="store_true", help="Use hosted Inkling with TINKER_API_KEY"
     )
     parser.add_argument("--model")
     parser.add_argument("--temperature", type=float)
@@ -511,7 +536,15 @@ def main(argv=None):
         ):
             if value is not None:
                 set_parameter(settings, command, str(value))
-        client = Client(args.url, api_key=os.environ.get("INKLING_API_KEY"))
+        if args.tinker:
+            key = os.environ.get("TINKER_API_KEY")
+            if not key:
+                parser.error("--tinker requires TINKER_API_KEY")
+            client = Client(TINKER_URL, api_key=key)
+        else:
+            client = Client(args.url, api_key=os.environ.get("INKLING_API_KEY"))
+        if client.is_tinker and not settings.model:
+            settings.model = "thinkingmachines/Inkling-2-Mini"
     except ValueError as exc:
         parser.error(str(exc))
     with Terminal(plain=args.plain or args.check) as terminal:

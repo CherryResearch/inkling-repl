@@ -6,35 +6,57 @@ server. The client streams replies and keeps model settings and memory readings
 above the conversation. It uses Python 3.10+ with no third-party runtime
 dependencies and leaves the shared model running when you quit.
 
-This is an independent client developed alongside float. Hardware testing used
+This is an independent client developed alongside [Float](https://github.com/CherryResearch/float). Hardware testing used
 the [Maya build for Inkling 2 Mini](https://github.com/alesha-pro/maya-inkling-mini).
 The client distribution contains no model weights or inference engine.
 
-**[Use Inkling REPL with float](docs/using-with-float.md)** — install the client,
-reuse a running Maya server, and connect both interfaces to the same model.
-
 ![Inkling REPL showing pink reasoning, a streamed answer, and model and memory status](docs/assets/inkling-terminal.png)
 
-```powershell
-cd inkling-repl
-python -m inkling_repl
+## Quick start
+
+Start [Maya with Inkling 2 Mini](https://github.com/alesha-pro/maya-inkling-mini/blob/main/docs/INKLING2-MINI.md) on port 18000. If Float already uses that server, leave it running.
+
+With Python 3.10 or newer, install the [release wheel](https://github.com/CherryResearch/inkling-repl/releases/latest) and check the server, then open the prompt.
+
+```sh
+python -m pip install https://github.com/CherryResearch/inkling-repl/releases/download/v0.1.0/inkling_repl-0.1.0-py3-none-any.whl
+python -m inkling_repl --check
+python -m inkling_repl --no-watch
 ```
 
-For another computer or port:
+Try `/temperature 0.3`, ask a question, then type `/quit`. Float can keep using the same loaded model with its own conversation and settings. [Use Inkling REPL with Float](docs/using-with-float.md)
+
+For another computer or port, pass the server address to each command.
 
 ```text
-python -m inkling_repl --url http://127.0.0.1:18000 --think high
-python -m inkling_repl --check
+python -m inkling_repl --url http://127.0.0.1:18001 --check
+python -m inkling_repl --url http://127.0.0.1:18001 --no-watch
 ```
 
-Optional installation: `python -m pip install -e .`, then run `inkling`.
+The installed `inkling` command also opens the REPL. From a source checkout,
+you can run `python -m inkling_repl --no-watch` directly.
 `INKLING_URL` supplies the default URL. `INKLING_API_KEY` supplies an optional
 bearer token without exposing it in command-line arguments. URLs with a `/v1`
 suffix are accepted. Use HTTPS when sending credentials over a network.
 
+## Hosted Inkling with Tinker
+
+If you have `TINKER_API_KEY` in your environment, you can use the hosted
+model without starting Maya. These requests use your Tinker account.
+
+```sh
+python -m inkling_repl --tinker --check
+python -m inkling_repl --tinker
+```
+
+`--tinker` connects to Tinker and selects `thinkingmachines/Inkling-2-Mini`.
+The check reads the model inventory to verify API access. Chat sends a
+generation request when you enter a message. Use `/refresh` to check access
+again. Hardware readings, live observation and server controls require Maya.
+
 ## Terminal layout
 
-Eight fixed rows show the server model name, endpoint and resolved IP addresses,
+With Maya, eight fixed rows show the server model name, endpoint and resolved IP addresses,
 client/server status, context capacity, requested generation settings, the model
 reported by the response, and server GPU/VRAM/RAM telemetry. Chat scrolls below.
 Metadata refreshes about every two seconds when the server responds promptly;
@@ -149,7 +171,5 @@ the server receives each turn and may have its own storage policy.
 python -m unittest discover -s tests -v
 ```
 
-Tests use a synthetic local HTTP server; they do not run inference. `--check`
-performs a metadata-only live check. The project has no float dependency and
-contains independently written client code. A license has not yet been selected;
-this is not a public release.
+The tests use a synthetic local HTTP server. `--check` reads metadata from the
+configured server without starting inference. The client runs independently of Float.

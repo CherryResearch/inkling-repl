@@ -13,5 +13,9 @@ dependencies = []
 [project.scripts]
 inkling = "inkling_repl.cli:main"
 
+[project.urls]
+Repository = "https://github.com/CherryResearch/inkling-repl"
+Documentation = "https://github.com/CherryResearch/inkling-repl/blob/main/docs/using-with-float.md"
+
 [tool.setuptools.packages.find]
 include = ["inkling_repl*"]
