@@ -19,7 +19,7 @@ Start [Maya with Inkling 2 Mini](https://github.com/alesha-pro/maya-inkling-mini
 With Python 3.10 or newer, install the [release wheel](https://github.com/CherryResearch/inkling-repl/releases/latest) and check the server, then open the prompt.
 
 ```sh
-python -m pip install https://github.com/CherryResearch/inkling-repl/releases/download/v0.1.0/inkling_repl-0.1.0-py3-none-any.whl
+python -m pip install https://github.com/CherryResearch/inkling-repl/releases/download/v0.1.1/inkling_repl-0.1.1-py3-none-any.whl
 python -m inkling_repl --check
 python -m inkling_repl --no-watch
 ```
@@ -173,3 +173,7 @@ python -m unittest discover -s tests -v
 
 The tests use a synthetic local HTTP server. `--check` reads metadata from the
 configured server without starting inference. The client runs independently of Float.
+
+## License
+
+Inkling REPL is licensed under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`), the same license as [Float](https://github.com/CherryResearch/float#license).
